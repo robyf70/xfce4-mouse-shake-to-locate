@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Shake to Locate Pointer
+Comment=Shake the mouse to enlarge the pointer, like macOS
+Exec=shake-to-locate
+Icon=input-mouse
+X-GNOME-Autostart-enabled=true
