@@ -8,4 +8,7 @@ make && make test
 make install      # ~/.local/bin + autostart at login
 ```
 
-Sensitivity: the `#define`s at the top of `shake-to-locate.c`.
+Options (put them in the `Exec=` line of `~/.config/autostart/shake-to-locate.desktop`):
+
+- `--sensitivity N` (0.1-10, default 1): higher triggers with a smaller shake; raise it on large/4K screens.
+- `--size N` (1.5-20, default 7): pointer magnification while shaking.

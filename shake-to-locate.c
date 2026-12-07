@@ -10,13 +10,16 @@
 /* Calibration knobs: tune to your mouse/DPI. */
 #define WINDOW_S      0.5   /* seconds of motion history examined */
 #define MIN_REVERSALS 4     /* direction changes within WINDOW_S */
-#define MIN_TRAVEL    600   /* pixels travelled within WINDOW_S */
 #define JITTER        3     /* ignore per-tick moves smaller than this */
-#define MAX_SCALE     7.0   /* pointer magnification at full shake */
 #define HOLD_S        0.25  /* stay big this long after the last shake */
 #define POLL_MS       16
 
 #define NSAMPLES 128        /* ring buffer; > WINDOW_S / POLL_MS */
+
+/* Command-line options. */
+static double sensitivity = 1.0; /* --sensitivity: higher = triggers with a smaller shake */
+static double max_scale = 7.0;   /* --size: pointer magnification at full shake */
+#define MIN_TRAVEL (600 / sensitivity) /* pixels travelled within WINDOW_S */
 
 typedef struct { double t; int x, y; } Sample;
 typedef struct { Sample s[NSAMPLES]; int head, len; } Detector;
@@ -69,7 +72,7 @@ static int self_test(void)
 /* Arrow pointer outline at scale 1, tip at (0, 0). */
 static const double ARROW[][2] = {{0, 0}, {0, 17}, {4, 13}, {7, 20}, {9, 19}, {6, 12}, {12, 12}};
 #define PAD  4
-#define SIZE ((int)(21 * MAX_SCALE) + 2 * PAD)
+#define SIZE ((int)(21 * max_scale) + 2 * PAD)
 
 static GtkWidget *win;
 static GdkDevice *pointer;
@@ -117,7 +120,7 @@ static gboolean tick(gpointer u)
     gdk_device_get_position(pointer, NULL, &x, &y);
     double now = g_get_monotonic_time() / 1e6;
     if (detector_feed(&det, now, x, y)) last_shake = now;
-    double target = now - last_shake < HOLD_S ? MAX_SCALE : 1.0;
+    double target = now - last_shake < HOLD_S ? max_scale : 1.0;
     scale += (target - scale) * 0.25; /* ease */
     if (target == 1.0 && scale < 1.1) {
         scale = 1.0;
@@ -134,7 +137,27 @@ static gboolean tick(gpointer u)
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 && strcmp(argv[1], "--test") == 0) return self_test();
+    gboolean test = FALSE;
+    GOptionEntry opts[] = {
+        {"sensitivity", 's', 0, G_OPTION_ARG_DOUBLE, &sensitivity,
+         "Shake sensitivity, higher triggers with a smaller shake (default 1.0)", "N"},
+        {"size", 'z', 0, G_OPTION_ARG_DOUBLE, &max_scale,
+         "Pointer magnification while shaking (default 7)", "N"},
+        {"test", 0, 0, G_OPTION_ARG_NONE, &test, "Run the detector self-test and exit", NULL},
+        {NULL, 0, 0, 0, NULL, NULL, NULL}};
+    GError *err = NULL;
+    GOptionContext *ctx = g_option_context_new("- shake the mouse to locate the pointer");
+    g_option_context_add_main_entries(ctx, opts, NULL);
+    if (!g_option_context_parse(ctx, &argc, &argv, &err)) {
+        fprintf(stderr, "shake-to-locate: %s\n", err->message);
+        return 2;
+    }
+    g_option_context_free(ctx);
+    if (sensitivity < 0.1 || sensitivity > 10 || max_scale < 1.5 || max_scale > 20) {
+        fprintf(stderr, "shake-to-locate: --sensitivity must be 0.1-10, --size 1.5-20\n");
+        return 2;
+    }
+    if (test) return self_test();
 
     gdk_set_allowed_backends("x11");
     gtk_init(&argc, &argv);
